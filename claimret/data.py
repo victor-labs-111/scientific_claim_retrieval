@@ -18,7 +18,9 @@ def load_corpus():
 
 def load_claims(split):
     df = pd.DataFrame(_jsonl(f"{DATA_DIR}/claims_{split}.jsonl"))
-    # relevant docs: use cited_doc_ids like BEIR does
-    # TODO evidence vs cited_doc_ids? see notebook
-    df["gold"] = df["cited_doc_ids"]
+    # relevant docs = docs with annotated evidence (keys of `evidence`).
+    # NOT cited_doc_ids: claims with no evidence still cite the abstract they
+    # were written from, so using cited_doc_ids counts those as "found"
+    df["gold"] = df["evidence"].map(lambda e: sorted(int(k) for k in e) if e else [])
+    df["has_evidence"] = df["gold"].map(len) > 0
     return df.set_index("id", drop=False)

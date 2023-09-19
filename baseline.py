@@ -6,6 +6,7 @@ from claimret.lexical import BM25
 
 corpus = load_corpus()
 claims = load_claims("train")
+claims = claims[claims.has_evidence]  # 505 of 809, the rest have nothing to find
 doc_ids = corpus.doc_id.values
 
 
