@@ -1,28 +1,21 @@
-import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
+"""lexical baselines on train (development) or dev (final, once)
+
+    python baseline.py train
+"""
+import sys
 
 from claimret.data import load_claims, load_corpus
-from claimret.lexical import BM25
-from claimret.metrics import recall_at_k, reciprocal_rank
+from claimret.evaluate import per_claim, rank, summarise
+from claimret.lexical import BM25, TfidfCosine
 
+# picked on train with tune_bm25.py, frozen now
+BM25_PARAMS = {"k1": 0.9, "b": 0.3}
+
+split = sys.argv[1] if len(sys.argv) > 1 else "train"
 corpus = load_corpus()
-claims = load_claims("train")
-claims = claims[claims.has_evidence]  # 505 of 809, the rest have nothing to find
-doc_ids = corpus.doc_id.values
+claims = load_claims(split)
 
-
-def evaluate(S):
-    recall10, rr = [], []
-    for i, (_, c) in enumerate(claims.iterrows()):
-        ranked = list(doc_ids[np.argsort(-S[i])[:100]])
-        recall10.append(recall_at_k(ranked, c.gold, 10))
-        rr.append(reciprocal_rank(ranked, c.gold))  # 0 if not in top 100
-    return np.mean(recall10), np.mean(rr)
-
-
-vec = TfidfVectorizer(stop_words="english", sublinear_tf=True)
-D = vec.fit_transform(corpus.text)
-print("tfidf  recall@10 %.4f  RR %.4f" % evaluate((vec.transform(claims.claim) @ D.T).toarray()))
-
-bm25 = BM25().fit(corpus.text)
-print("bm25   recall@10 %.4f  RR %.4f" % evaluate(bm25.score(claims.claim)))
+for r in [TfidfCosine(), BM25(), BM25(**BM25_PARAMS)]:
+    r.fit(corpus.index, corpus["text"])
+    s = summarise(per_claim(rank(r, claims), claims))
+    print(f"{r.name:6s} {getattr(r, 'k1', '')} {getattr(r, 'b', '')}  R@10 {s['R@10']:.4f}  RR {s['RR']:.4f}  ({s['claims']} claims)")
