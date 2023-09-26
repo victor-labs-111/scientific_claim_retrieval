@@ -1,4 +1,4 @@
-"""lexical baselines on train (development) or dev (final, once)
+"""lexical + dense on train (development) or dev (final, once)
 
     python baseline.py train
 """
@@ -6,6 +6,7 @@ import sys
 
 from claimret.data import load_claims, load_corpus
 from claimret.evaluate import per_claim, rank, summarise
+from claimret.dense import DenseRetriever
 from claimret.lexical import BM25, TfidfCosine
 
 # picked on train with tune_bm25.py, frozen now
@@ -15,7 +16,7 @@ split = sys.argv[1] if len(sys.argv) > 1 else "train"
 corpus = load_corpus()
 claims = load_claims(split)
 
-for r in [TfidfCosine(), BM25(), BM25(**BM25_PARAMS)]:
+for r in [TfidfCosine(), BM25(**BM25_PARAMS), DenseRetriever()]:
     r.fit(corpus.index, corpus["text"])
     s = summarise(per_claim(rank(r, claims), claims))
     print(f"{r.name:6s} {getattr(r, 'k1', '')} {getattr(r, 'b', '')}  R@10 {s['R@10']:.4f}  RR {s['RR']:.4f}  ({s['claims']} claims)")
