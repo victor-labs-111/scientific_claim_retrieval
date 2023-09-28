@@ -6,3 +6,4 @@ data/
 models/
 .ipynb_checkpoints/
 .pytest_cache/
+cache/

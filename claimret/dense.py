@@ -37,8 +37,15 @@ class DenseRetriever:
         return np.concatenate(out)
 
     def fit(self, doc_ids, texts):
+        # encoding the corpus takes ~5 min on cpu, cache it
         self.doc_ids = np.asarray(doc_ids)
-        self.docs = self.encode(list(texts))  # ~5 min on cpu
+        cache = Path("cache") / f"{self.name}_{self.max_len}.npy"
+        if cache.exists():
+            self.docs = np.load(cache)
+        else:
+            self.docs = self.encode(list(texts))
+            cache.parent.mkdir(exist_ok=True)
+            np.save(cache, self.docs)
         return self
 
     def score(self, queries):
