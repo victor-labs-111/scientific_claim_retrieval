@@ -16,7 +16,8 @@ split = sys.argv[1] if len(sys.argv) > 1 else "train"
 corpus = load_corpus()
 claims = load_claims(split)
 
-for r in [TfidfCosine(), BM25(**BM25_PARAMS), DenseRetriever()]:
+dense = [DenseRetriever(m, n) for m, n in [("minilm", 128), ("minilm", 256), ("tasb", 256), ("tasb", 512)]]
+for r in [TfidfCosine(), BM25(**BM25_PARAMS)] + dense:
     r.fit(corpus.index, corpus["text"])
     s = summarise(per_claim(rank(r, claims), claims))
     print(f"{r.name:6s} {getattr(r, 'k1', '')} {getattr(r, 'b', '')}  R@10 {s['R@10']:.4f}  RR {s['RR']:.4f}  ({s['claims']} claims)")

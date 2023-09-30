@@ -6,10 +6,16 @@ import torch
 from transformers import AutoModel, AutoTokenizer
 
 
-class DenseRetriever:
-    name = "minilm"
+MODELS = {
+    "minilm": "models/all-MiniLM-L6-v2",
+    "tasb": "models/msmarco-distilbert-base-tas-b",  # cls pooling + dot product
+}
 
-    def __init__(self, path="models/all-MiniLM-L6-v2", max_len=256, batch_size=32):
+
+class DenseRetriever:
+    def __init__(self, model="minilm", max_len=256, batch_size=32):
+        path = MODELS[model]
+        self.name = f"{model}{max_len}"
         self.tokenizer = AutoTokenizer.from_pretrained(path)
         self.model = AutoModel.from_pretrained(path).eval()
         self.max_len, self.batch_size = max_len, batch_size
@@ -39,7 +45,7 @@ class DenseRetriever:
     def fit(self, doc_ids, texts):
         # encoding the corpus takes ~5 min on cpu, cache it
         self.doc_ids = np.asarray(doc_ids)
-        cache = Path("cache") / f"{self.name}_{self.max_len}.npy"
+        cache = Path("cache") / f"{self.name}.npy"
         if cache.exists():
             self.docs = np.load(cache)
         else:
