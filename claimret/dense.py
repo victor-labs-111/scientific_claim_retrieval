@@ -27,10 +27,14 @@ class DenseRetriever:
 
     @torch.no_grad()
     def encode(self, texts):
+        # sort by length so batches pad to similar lengths (less padding = faster)
+        texts = list(texts)
+        order = sorted(range(len(texts)), key=lambda i: len(texts[i]))
         out = []
-        for i in range(0, len(texts), self.batch_size):
-            batch = self.tokenizer(texts[i:i + self.batch_size], padding=True, truncation=True,
-                                   max_length=self.max_len, return_tensors="pt")
+        for i in range(0, len(order), self.batch_size):
+            chunk = [texts[j] for j in order[i:i + self.batch_size]]
+            batch = self.tokenizer(chunk, padding=True, truncation=True, max_length=self.max_len,
+                                   return_tensors="pt")
             hidden = self.model(**batch).last_hidden_state
             if self.pooling == "cls":
                 emb = hidden[:, 0]
@@ -40,7 +44,10 @@ class DenseRetriever:
             if self.normalize:
                 emb = torch.nn.functional.normalize(emb, dim=-1)
             out.append(emb.numpy())
-        return np.concatenate(out)
+        emb = np.concatenate(out)
+        restored = np.empty_like(emb)
+        restored[order] = emb  # back to input order
+        return restored
 
     def fit(self, doc_ids, texts):
         # encoding the corpus takes ~5 min on cpu, cache it
