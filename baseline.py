@@ -19,5 +19,7 @@ claims = load_claims(split)
 dense = [DenseRetriever(m, n) for m, n in [("minilm", 128), ("minilm", 256), ("tasb", 256), ("tasb", 512)]]
 for r in [TfidfCosine(), BM25(**BM25_PARAMS)] + dense:
     r.fit(corpus.index, corpus["text"])
+    if hasattr(r, "truncation_share"):
+        print(r.name, "docs truncated, median tokens:", r.truncation_share(list(corpus["text"])))
     s = summarise(per_claim(rank(r, claims), claims))
     print(f"{r.name:6s} {getattr(r, 'k1', '')} {getattr(r, 'b', '')}  R@10 {s['R@10']:.4f}  RR {s['RR']:.4f}  ({s['claims']} claims)")
