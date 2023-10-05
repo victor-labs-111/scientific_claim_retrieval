@@ -1,0 +1,80 @@
+"""Rank the SciFact corpus for every claim of a split with every method,
+save the top-100 runs and the metric tables.
+
+    python run_retrieval.py --split train     # development
+    python run_retrieval.py --split dev       # final comparison, run once
+
+Writes results/runs/<split>_<method>.json, results/metrics_<split>.csv,
+results/per_claim_<split>.csv
+"""
+import argparse
+import json
+import time
+from pathlib import Path
+
+import pandas as pd
+
+from claimret.data import load_claims, load_corpus
+from claimret.dense import DenseRetriever
+from claimret.evaluate import per_claim, rank, summarise
+from claimret.fusion import rrf
+from claimret.lexical import BM25, TfidfCosine
+
+# chosen on train (tune_bm25.py, results/bm25_grid_train.csv), frozen 2023-09-24
+BM25_PARAMS = {"k1": 0.9, "b": 0.3}
+DENSE = [("minilm", 128), ("minilm", 256), ("tasb", 256), ("tasb", 512)]
+FUSIONS = {
+    "rrf_bm25_minilm256": ["bm25", "minilm256"],
+    "rrf_bm25_tasb512": ["bm25", "tasb512"],
+    "rrf_bm25_minilm256_tasb512": ["bm25", "minilm256", "tasb512"],
+}
+OUT = Path("results")
+
+
+def save_run(split, name, run):
+    (OUT / "runs").mkdir(parents=True, exist_ok=True)
+    payload = {str(cid): {"docs": docs, "scores": [round(s, 6) for s in scores]} for cid, (docs, scores) in run.items()}
+    (OUT / "runs" / f"{split}_{name}.json").write_text(json.dumps(payload))
+
+
+def main(split):
+    corpus = load_corpus()
+    claims = load_claims(split)
+    if not claims["has_evidence"].any():
+        raise SystemExit(f"{split} has no evidence labels, nothing to evaluate")
+
+    retrievers = [BM25(**BM25_PARAMS), TfidfCosine()] + [DenseRetriever(m, n) for m, n in DENSE]
+    runs, info = {}, {}
+    for r in retrievers:
+        t = time.time()
+        r.fit(corpus.index, corpus["text"])
+        fit_s = time.time() - t
+        t = time.time()
+        runs[r.name] = rank(r, claims)
+        enc = getattr(r, "encode_seconds", fit_s)  # dense: corpus encoding time, even when cached
+        info[r.name] = {"fit_seconds": round(enc, 1) if enc is not None else None,
+                        "query_seconds": round(time.time() - t, 1)}
+        if hasattr(r, "truncation_share"):
+            info[r.name]["docs_truncated"], info[r.name]["median_doc_tokens"] = r.truncation_share(list(corpus["text"]))
+        print(f"{r.name:12s} done ({info[r.name]})")
+
+    for name, parts in FUSIONS.items():
+        runs[name] = {cid: rrf([runs[p][cid][0] for p in parts]) for cid in claims.index}
+
+    pcs, rows = {}, []
+    for name, run in runs.items():
+        save_run(split, name, run)
+        pcs[name] = per_claim(run, claims)
+        rows.append({"method": name, **summarise(pcs[name]), **info.get(name, {})})
+    metrics = pd.DataFrame(rows)
+    metrics.to_csv(OUT / f"metrics_{split}.csv", index=False, float_format="%.4f")
+    pd.concat([pc.assign(method=m) for m, pc in pcs.items()]).to_csv(OUT / f"per_claim_{split}.csv", index=False,
+                                                                       float_format="%.4f")
+
+    print(metrics[["method", "claims", "R@1", "R@3", "R@10", "R@100", "RR"]].to_string(index=False))
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--split", choices=["train", "dev"], required=True)
+    main(p.parse_args().split)
