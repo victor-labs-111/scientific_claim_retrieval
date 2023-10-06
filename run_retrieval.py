@@ -5,7 +5,7 @@ save the top-100 runs and the metric tables.
     python run_retrieval.py --split dev       # final comparison, run once
 
 Writes results/runs/<split>_<method>.json, results/metrics_<split>.csv,
-results/per_claim_<split>.csv
+results/per_claim_<split>.csv, results/groups_<split>.csv
 """
 import argparse
 import json
@@ -16,7 +16,7 @@ import pandas as pd
 
 from claimret.data import load_claims, load_corpus
 from claimret.dense import DenseRetriever
-from claimret.evaluate import per_claim, rank, summarise
+from claimret.evaluate import by_group, claim_groups, per_claim, rank, summarise
 from claimret.fusion import rrf
 from claimret.lexical import BM25, TfidfCosine
 
@@ -71,6 +71,10 @@ def main(split):
     pd.concat([pc.assign(method=m) for m, pc in pcs.items()]).to_csv(OUT / f"per_claim_{split}.csv", index=False,
                                                                        float_format="%.4f")
 
+    groups = claim_groups(claims, retrievers[0])
+    keep = {m: pcs[m] for m in ["bm25", "minilm256", "tasb512", "rrf_bm25_tasb512"]}
+    by_group(keep, groups).to_csv(OUT / f"groups_{split}.csv", index=False, float_format="%.4f")
+    groups.to_csv(OUT / f"claim_groups_{split}.csv")
     print(metrics[["method", "claims", "R@1", "R@3", "R@10", "R@100", "RR"]].to_string(index=False))
 
 

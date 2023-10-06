@@ -1,4 +1,6 @@
-"""Ranking claims and per-claim metrics."""
+"""Ranking claims, per-claim metrics and claim groups."""
+import re
+
 import numpy as np
 import pandas as pd
 
@@ -38,3 +40,43 @@ def summarise(pc):
     out = pc[cols].mean().to_dict()
     out["claims"] = len(pc)
     return out
+
+
+# --- claim groups for failure analysis -------------------------------------
+
+ACRONYM = re.compile(r"\b(?=[A-Za-z0-9-]*[A-Z][A-Za-z0-9-]*[A-Z])[A-Za-z0-9-]{2,}\b")
+NEGATION = re.compile(r"\b(not|no|never|without|cannot|lack|lacks|fail|fails|unable|neither|nor|absence)\b|n't\b",
+                      re.I)
+
+
+def claim_groups(claims, bm25, rare_df=2):
+    """boolean columns: acronym / negation / rare_term (a claim token that
+    appears in <= rare_df corpus documents, including 0)"""
+    vocab = bm25.vec.vocabulary_
+    df = np.diff(bm25.weights.tocsc().indptr)
+    analyzer = bm25.vec.build_analyzer()
+
+    def rare(text):
+        return any(t not in vocab or df[vocab[t]] <= rare_df for t in analyzer(text))
+
+    g = pd.DataFrame(index=claims.index)
+    g["acronym"] = claims["claim"].map(lambda t: bool(ACRONYM.search(t)))
+    g["negation"] = claims["claim"].map(lambda t: bool(NEGATION.search(t)))
+    g["rare_term"] = claims["claim"].map(rare)
+    return g
+
+
+def by_group(pcs, groups):
+    """pcs: dict method -> per-claim frame. Mean RR and R@10 per group."""
+    rows = []
+    for col in groups.columns:
+        for flag in (True, False):
+            ids = set(groups.index[groups[col] == flag])
+            row = {"group": col, "value": flag}
+            for m, pc in pcs.items():
+                sub = pc[pc["claim_id"].isin(ids)]
+                row["claims"] = len(sub)
+                row[f"{m}_RR"] = sub["RR"].mean()
+                row[f"{m}_R@10"] = sub["R@10"].mean()
+            rows.append(row)
+    return pd.DataFrame(rows)
