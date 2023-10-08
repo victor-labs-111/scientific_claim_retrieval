@@ -5,7 +5,8 @@ save the top-100 runs and the metric tables.
     python run_retrieval.py --split dev       # final comparison, run once
 
 Writes results/runs/<split>_<method>.json, results/metrics_<split>.csv,
-results/per_claim_<split>.csv, results/groups_<split>.csv
+results/per_claim_<split>.csv, results/groups_<split>.csv,
+results/no_evidence_<split>.json
 """
 import argparse
 import json
@@ -16,7 +17,7 @@ import pandas as pd
 
 from claimret.data import load_claims, load_corpus
 from claimret.dense import DenseRetriever
-from claimret.evaluate import by_group, claim_groups, per_claim, rank, summarise
+from claimret.evaluate import by_group, claim_groups, no_evidence_report, per_claim, rank, summarise
 from claimret.fusion import rrf
 from claimret.lexical import BM25, TfidfCosine
 
@@ -75,6 +76,9 @@ def main(split):
     keep = {m: pcs[m] for m in ["bm25", "minilm256", "tasb512", "rrf_bm25_tasb512"]}
     by_group(keep, groups).to_csv(OUT / f"groups_{split}.csv", index=False, float_format="%.4f")
     groups.to_csv(OUT / f"claim_groups_{split}.csv")
+
+    ne = {m: no_evidence_report(runs[m], claims) for m in ["bm25", "minilm256", "tasb512", "rrf_bm25_tasb512"]}
+    (OUT / f"no_evidence_{split}.json").write_text(json.dumps(ne, indent=2))
     print(metrics[["method", "claims", "R@1", "R@3", "R@10", "R@100", "RR"]].to_string(index=False))
 
 

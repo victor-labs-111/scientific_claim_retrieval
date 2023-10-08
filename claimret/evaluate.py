@@ -1,8 +1,9 @@
-"""Ranking claims, per-claim metrics and claim groups."""
+"""Ranking claims, per-claim metrics, claim groups and the no-evidence check."""
 import re
 
 import numpy as np
 import pandas as pd
+from sklearn.metrics import roc_auc_score
 
 from .metrics import MAX_RANK, recall_at_k, reciprocal_rank
 
@@ -80,3 +81,25 @@ def by_group(pcs, groups):
                 row[f"{m}_R@10"] = sub["R@10"].mean()
             rows.append(row)
     return pd.DataFrame(rows)
+
+
+def no_evidence_report(run, claims, k=10):
+    """Claims without evidence can't be scored with recall/RR. Two checks:
+    * does the top-1 score separate evidence from no-evidence claims? (ROC AUC)
+    * how often does the abstract the claim was written from (cited_doc_ids)
+      come back in the top k anyway? -- retrieval finding the topic is not the
+      same as the abstract supporting or refuting the claim
+    """
+    lab = claims[claims["evidence"].notna() | claims["has_evidence"]]
+    top1 = np.array([run[int(c)][1][0] for c in lab.index])
+    has = lab["has_evidence"].values
+    ne = lab[~lab["has_evidence"]]
+    cited_hit = [bool(set(c["cited_doc_ids"]) & set(run[int(cid)][0][:k])) for cid, c in ne.iterrows()]
+    return {
+        "claims_with_evidence": int(has.sum()),
+        "claims_without_evidence": int((~has).sum()),
+        "top1_score_auc_evidence_vs_none": float(roc_auc_score(has, top1)) if 0 < has.sum() < len(has) else None,
+        "mean_top1_with_evidence": float(top1[has].mean()),
+        "mean_top1_without_evidence": float(top1[~has].mean()),
+        f"no_evidence_claims_with_cited_doc_in_top{k}": float(np.mean(cited_hit)) if cited_hit else None,
+    }
