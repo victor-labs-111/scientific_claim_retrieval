@@ -1,0 +1,86 @@
+"""Plots + example rankings from the saved runs.
+
+    python analysis.py --split dev
+
+results/recall_curve_<split>.png, results/examples_<split>.md
+"""
+import argparse
+import json
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from claimret.data import load_claims, load_corpus  # noqa: E402
+from claimret.evaluate import KS  # noqa: E402
+
+MAIN = ["bm25", "tfidf", "minilm256", "tasb512", "rrf_bm25_tasb512"]
+
+
+def load_run(split, name):
+    with open(f"results/runs/{split}_{name}.json") as f:
+        return {int(k): v for k, v in json.load(f).items()}
+
+
+def plot(split, metrics):
+    fig, ax = plt.subplots(figsize=(6, 4))
+    for _, r in metrics[metrics["method"].isin(MAIN)].iterrows():
+        ax.plot(KS, [r[f"R@{k}"] for k in KS], marker="o", label=r["method"])
+    ax.set_xscale("log")
+    ax.set_xticks(KS)
+    ax.set_xticklabels(KS)
+    ax.set_xlabel("K")
+    ax.set_ylabel("Recall@K (evidence claims)")
+    ax.set_title(f"SciFact {split}")
+    ax.grid(alpha=0.3)
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(f"results/recall_curve_{split}.png", dpi=120)
+
+
+def show(claim, run, corpus, gold, n=3):
+    lines = [f"**{claim['claim']}** (claim {claim['id']}, gold: {gold or 'none'})\n"]
+    for i, d in enumerate(run["docs"][:n], 1):
+        mark = " ✓" if d in gold else ""
+        lines.append(f"{i}. [{d}] {corpus.loc[d, 'title'][:110]}{mark}")
+    return "\n".join(lines)
+
+
+def examples(split):
+    corpus = load_corpus()
+    claims = load_claims(split)
+    pc = pd.read_csv(f"results/per_claim_{split}.csv")
+    rr = pc.pivot(index="claim_id", columns="method", values="RR")
+    bm, de = load_run(split, "bm25"), load_run(split, "tasb512")
+    out = [f"# Example rankings ({split})\n", "Top 3 titles per method, ✓ = annotated evidence.\n"]
+
+    sections = [
+        ("BM25 finds it, TAS-B doesn't (RR 1 vs < 0.1)", rr[(rr["bm25"] == 1) & (rr["tasb512"] < 0.1)].index[:3]),
+        ("TAS-B finds it, BM25 doesn't (RR 1 vs < 0.1)", rr[(rr["tasb512"] == 1) & (rr["bm25"] < 0.1)].index[:3]),
+        ("Both miss (RR < 0.1 for every method)", rr[(rr[MAIN] < 0.1).all(axis=1)].index[:3]),
+    ]
+    for title, ids in sections:
+        out.append(f"## {title}\n")
+        for cid in ids:
+            c = claims.loc[cid]
+            out.append("BM25:\n\n" + show(c, bm[cid], corpus, c["gold"]) + "\n")
+            out.append("TAS-B:\n\n" + show(c, de[cid], corpus, c["gold"]) + "\n")
+
+    out.append("## Claims with no evidence\n")
+    out.append("These still retrieve the abstract they were written from, often at rank 1. "
+               "A good retrieval score says nothing about whether the abstract supports the claim.\n")
+    ne = claims[~claims["has_evidence"]].head(3)
+    for cid, c in ne.iterrows():
+        out.append(show(c, bm[cid], corpus, c["cited_doc_ids"]).replace("gold:", "cited (not evidence):") + "\n")
+    with open(f"results/examples_{split}.md", "w") as f:
+        f.write("\n".join(out))
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--split", choices=["train", "dev"], default="dev")
+    a = p.parse_args()
+    plot(a.split, pd.read_csv(f"results/metrics_{a.split}.csv"))
+    examples(a.split)
