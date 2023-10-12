@@ -75,7 +75,7 @@ class DenseRetriever:
             self.encode_seconds = round(time.time() - t, 1)
             np.save(path, self.docs)
             ids_path.write_text("\n".join(str(d) for d in doc_ids))
-            meta_path.write_text(json.dumps({"encode_seconds": self.encode_seconds}))
+            meta_path.write_text(json.dumps({"encode_seconds": self.encode_seconds, "batch_size": self.batch_size}))
         return self
 
     def score(self, queries):

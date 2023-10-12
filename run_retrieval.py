@@ -9,6 +9,7 @@ results/per_claim_<split>.csv, results/groups_<split>.csv,
 results/no_evidence_<split>.json
 """
 import argparse
+import gc
 import json
 import time
 from pathlib import Path
@@ -24,6 +25,7 @@ from claimret.lexical import BM25, TfidfCosine
 # chosen on train (tune_bm25.py, results/bm25_grid_train.csv), frozen 2023-09-24
 BM25_PARAMS = {"k1": 0.9, "b": 0.3}
 DENSE = [("minilm", 128), ("minilm", 256), ("tasb", 256), ("tasb", 512)]
+DENSE_BATCH = 8  # tas-b at 512 tokens with batch 32 + all models loaded at once got OOM-killed (8 GB)
 FUSIONS = {
     "rrf_bm25_minilm256": ["bm25", "minilm256"],
     "rrf_bm25_tasb512": ["bm25", "tasb512"],
@@ -44,9 +46,11 @@ def main(split):
     if not claims["has_evidence"].any():
         raise SystemExit(f"{split} has no evidence labels, nothing to evaluate")
 
-    retrievers = [BM25(**BM25_PARAMS), TfidfCosine()] + [DenseRetriever(m, n) for m, n in DENSE]
+    bm25 = BM25(**BM25_PARAMS)
     runs, info = {}, {}
-    for r in retrievers:
+    # dense models are loaded one at a time and dropped after ranking
+    for spec in [bm25, TfidfCosine()] + DENSE:
+        r = DenseRetriever(*spec, batch_size=DENSE_BATCH) if isinstance(spec, tuple) else spec
         t = time.time()
         r.fit(corpus.index, corpus["text"])
         fit_s = time.time() - t
@@ -57,7 +61,10 @@ def main(split):
                         "query_seconds": round(time.time() - t, 1)}
         if hasattr(r, "truncation_share"):
             info[r.name]["docs_truncated"], info[r.name]["median_doc_tokens"] = r.truncation_share(list(corpus["text"]))
-        print(f"{r.name:12s} done ({info[r.name]})")
+        print(f"{r.name:12s} done ({info[r.name]})", flush=True)
+        if isinstance(spec, tuple):
+            del r
+            gc.collect()
 
     for name, parts in FUSIONS.items():
         runs[name] = {cid: rrf([runs[p][cid][0] for p in parts]) for cid in claims.index}
@@ -72,7 +79,7 @@ def main(split):
     pd.concat([pc.assign(method=m) for m, pc in pcs.items()]).to_csv(OUT / f"per_claim_{split}.csv", index=False,
                                                                        float_format="%.4f")
 
-    groups = claim_groups(claims, retrievers[0])
+    groups = claim_groups(claims, bm25)
     keep = {m: pcs[m] for m in ["bm25", "minilm256", "tasb512", "rrf_bm25_tasb512"]}
     by_group(keep, groups).to_csv(OUT / f"groups_{split}.csv", index=False, float_format="%.4f")
     groups.to_csv(OUT / f"claim_groups_{split}.csv")
