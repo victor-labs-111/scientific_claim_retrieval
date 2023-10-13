@@ -4,6 +4,9 @@ save the top-100 runs and the metric tables.
     python run_retrieval.py --split train     # development
     python run_retrieval.py --split dev       # final comparison, run once
 
+Run encode_corpus.py for the four dense settings first (one process each),
+otherwise the corpus gets encoded here and tas-b 512 may run out of memory.
+
 Writes results/runs/<split>_<method>.json, results/metrics_<split>.csv,
 results/per_claim_<split>.csv, results/groups_<split>.csv,
 results/no_evidence_<split>.json
