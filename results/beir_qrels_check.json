@@ -1,0 +1,19 @@
+{
+  "beir_revision": "2938d17dc3b09882fdb8c12bbbe2e2dc0e75a029",
+  "beir_test_vs_scifact_dev": {
+    "beir_queries": 300,
+    "all_query_ids_in_split": true,
+    "qrels_equal_cited_doc_ids": 300,
+    "qrels_equal_evidence_docs": 175,
+    "no_evidence_claims_with_beir_qrels": 112,
+    "evidence_claims_where_qrels_add_docs": 13
+  },
+  "beir_train_vs_scifact_train": {
+    "beir_queries": 809,
+    "all_query_ids_in_split": true,
+    "qrels_equal_cited_doc_ids": 809,
+    "qrels_equal_evidence_docs": 480,
+    "no_evidence_claims_with_beir_qrels": 304,
+    "evidence_claims_where_qrels_add_docs": 25
+  }
+}

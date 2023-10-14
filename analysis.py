@@ -69,10 +69,12 @@ def examples(split):
             out.append("TAS-B:\n\n" + show(c, de[cid], corpus, c["gold"]) + "\n")
 
     out.append("## Claims with no evidence\n")
-    out.append("These still retrieve the abstract they were written from, often at rank 1. "
-               "A good retrieval score says nothing about whether the abstract supports the claim.\n")
-    ne = claims[~claims["has_evidence"]].head(3)
-    for cid, c in ne.iterrows():
+    ne = claims[~claims["has_evidence"]]
+    at1 = ne[[bm[cid]["docs"][0] in c["cited_doc_ids"] for cid, c in ne.iterrows()]]
+    out.append(f"BM25 ranks the abstract a no-evidence claim was written from (cited_doc_ids) first for "
+               f"{len(at1)} of {len(ne)} such claims. Retrieval found the right topic, but the annotators "
+               "found no sentence in it that supports or refutes the claim. Three of them:\n")
+    for cid, c in at1.head(3).iterrows():
         out.append(show(c, bm[cid], corpus, c["cited_doc_ids"]).replace("gold:", "cited (not evidence):") + "\n")
     with open(f"results/examples_{split}.md", "w") as f:
         f.write("\n".join(out))
