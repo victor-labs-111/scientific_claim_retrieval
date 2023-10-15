@@ -75,16 +75,30 @@ Ties are broken by doc id.
 
 ![recall@k](results/recall_curve_dev.png)
 
+Paired bootstrap of the RR difference to BM25 over the same 188 claims
+(`results/paired_dev.csv`, 10k resamples):
+
+| vs bm25 | mean ΔRR | 95% CI |
+| --- | ---: | --- |
+| tasb512 | -0.018 | [-0.066, 0.029] |
+| minilm256 | -0.068 | [-0.119, -0.019] |
+| rrf bm25 + tasb512 | +0.009 | [-0.023, +0.039] |
+| rrf bm25 + minilm256 + tasb512 | +0.033 | [-0.003, +0.069] |
+
 **What this says**
 
-* **BM25 is the strongest single retriever near the top** (best R@1 and RR),
-  TAS-B at 512 tokens is close. MiniLM is clearly worse on RR.
+* **BM25 is the strongest single retriever near the top** (best R@1 and RR).
+  TAS-B at 512 tokens is close and not significantly different. MiniLM is
+  clearly worse on RR.
 * **Dense models find more of the evidence deeper down.** BM25 leaves 4% of
   the evidence (claim-averaged) outside its top 100 (R@100 0.959), the dense
   models about 1-3%.
   This is where fusion helps: RRF gets R@100 to 0.995 and lifts R@3/R@10 too.
-* **Fusion helps.** The 3-way fusion is the best on every metric on dev
-  (+0.033 RR over BM25).
+* **Fusion helps, but modestly.** The 3-way fusion is the best on every metric
+  on dev (+0.033 RR over BM25), but the CI just touches 0. On train
+  (development data, 505 claims) all three fusions beat BM25 with CIs above 0
+  (`results/paired_train.csv`). Fusing BM25 with one dense model alone is +0.01
+  on dev.
 * **Truncation matters for dense models.** 72% of abstracts are cut at 256
   tokens and 98% at 128, only 9% at 512. TAS-B 256→512: RR 0.772→0.781,
   R@10 0.892→0.919. MiniLM 128→256: R@100 0.975→0.989.
@@ -159,6 +173,6 @@ claimret/   data.py lexical.py dense.py fusion.py metrics.py evaluate.py
 tune_bm25.py  encode_corpus.py  run_retrieval.py  analysis.py
 scripts/    download_data.sh download_models.py compare_beir_qrels.py
 notebooks/  01_data.ipynb
-results/    runs/*.json (top-100 per claim), metric/group tables, examples, plots
+results/    runs/*.json (top-100 per claim), metric/group/paired tables, examples, plots
 tests/
 ```

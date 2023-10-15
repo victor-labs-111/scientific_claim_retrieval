@@ -2,7 +2,8 @@
 
     python analysis.py --split dev
 
-results/recall_curve_<split>.png, results/examples_<split>.md
+results/recall_curve_<split>.png, results/examples_<split>.md,
+results/paired_<split>.csv (paired bootstrap of RR differences vs BM25)
 """
 import argparse
 import json
@@ -11,6 +12,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 from claimret.data import load_claims, load_corpus  # noqa: E402
@@ -80,9 +82,29 @@ def examples(split):
         f.write("\n".join(out))
 
 
+def paired(split, base="bm25", n_boot=10000, seed=0):
+    """mean RR difference (method - base) over the same claims, 95% CI from a
+    paired bootstrap over claims"""
+    pc = pd.read_csv(f"results/per_claim_{split}.csv")
+    rr = pc.pivot(index="claim_id", columns="method", values="RR")
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(rr), size=(n_boot, len(rr)))
+    rows = []
+    for m in rr.columns:
+        if m == base:
+            continue
+        d = (rr[m] - rr[base]).values
+        boots = d[idx].mean(axis=1)
+        rows.append({"method": m, "vs": base, "mean_diff_RR": d.mean(), "ci_low": np.percentile(boots, 2.5),
+                     "ci_high": np.percentile(boots, 97.5), "claims": len(d),
+                     "better": int((d > 0).sum()), "worse": int((d < 0).sum()), "tied": int((d == 0).sum())})
+    pd.DataFrame(rows).to_csv(f"results/paired_{split}.csv", index=False, float_format="%.4f")
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--split", choices=["train", "dev"], default="dev")
     a = p.parse_args()
     plot(a.split, pd.read_csv(f"results/metrics_{a.split}.csv"))
     examples(a.split)
+    paired(a.split)
