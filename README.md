@@ -166,6 +166,20 @@ python analysis.py --split dev
 pytest
 ```
 
+## Caveats
+
+* Dev was used once for the final table, but it is SciFact's official dev
+  set and many published systems tuned on it. There is no labelled held-out
+  set beyond it.
+* Only BM25's k1/b were tuned (on train). RRF k, max lengths and pooling are
+  defaults or model-card settings. Truncation lengths are all reported, not
+  chosen.
+* No stemming, no domain-specific encoder (e.g. SPECTER, a PubMed BERT). Both
+  would likely change the lexical/dense picture.
+* The claim groups are regex/df heuristics and overlap. Small groups (negation)
+  are noisy.
+* 188 dev claims: differences under ~0.03 RR are inside the bootstrap noise.
+
 ## Layout
 
 ```
@@ -176,3 +190,12 @@ notebooks/  01_data.ipynb
 results/    runs/*.json (top-100 per claim), metric/group/paired tables, examples, plots
 tests/
 ```
+
+## References
+
+* Wadden et al. 2020. Fact or Fiction: Verifying Scientific Claims. EMNLP.
+* Thakur et al. 2021. BEIR: A Heterogeneous Benchmark for Zero-shot Evaluation of Information Retrieval Models. NeurIPS Datasets & Benchmarks.
+* Robertson & Zaragoza 2009. The Probabilistic Relevance Framework: BM25 and Beyond.
+* Hofstätter et al. 2021. Efficiently Teaching an Effective Dense Retriever with Balanced Topic Aware Sampling (TAS-B). SIGIR.
+* Wang et al. 2020. MiniLM. / Reimers & Gurevych 2019. Sentence-BERT.
+* Cormack, Clarke & Buettcher 2009. Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods. SIGIR.
